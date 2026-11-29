@@ -64,4 +64,30 @@ class CalendarIntentHelperTest {
         assertEquals(60 * 60 * 1000L, event.endTimeMillis - event.beginTimeMillis)
         assertNull(event.rrule)
     }
+
+    @Test
+    fun buildsWeeklyRecurringEventWithMultipleStudyDays() {
+        // 23/11/2026 é segunda-feira -> dias: Segunda-feira e Quarta-feira
+        val project = Project(
+            nome = "TCC",
+            disciplina = "Engenharia de Software",
+            dataInicio = "23/11/2026",
+            dataEntrega = "16/12/2026",
+            diaEstudo = "Segunda-feira, Quarta-feira",
+            horarioInicio = "10:00",
+            horarioTermino = "12:00",
+            observacoes = "Capítulo 1 e 2"
+        )
+
+        val event = CalendarIntentHelper.buildEventData(project, timeZone = saoPauloTz)
+
+        assertEquals("TCC — Engenharia de Software", event.title)
+        assertEquals("FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20261217T025959Z", event.rrule)
+
+        val beginCal = Calendar.getInstance(saoPauloTz).apply { timeInMillis = event.beginTimeMillis }
+        assertEquals(2026, beginCal.get(Calendar.YEAR))
+        assertEquals(Calendar.NOVEMBER, beginCal.get(Calendar.MONTH))
+        assertEquals(23, beginCal.get(Calendar.DAY_OF_MONTH)) // Primeira sessão é na própria segunda-feira
+        assertEquals(10, beginCal.get(Calendar.HOUR_OF_DAY))
+    }
 }

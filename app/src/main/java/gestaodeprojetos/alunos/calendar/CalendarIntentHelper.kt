@@ -46,13 +46,18 @@ object CalendarIntentHelper {
 
         val deliveryDate = parseDate(project.dataEntrega, timeZone)
         val ptBrLocale = Locale.forLanguageTag("pt-BR")
-        val dayMapping = dayMappings[project.diaEstudo.trim().lowercase(ptBrLocale)]
+        val selectedDays = project.diaEstudo
+            .split(",", ";")
+            .map { it.trim().lowercase(ptBrLocale) }
+            .mapNotNull { dayMappings[it] }
 
         val firstSessionDate = cloneDateOnly(baseStartDate, timeZone)
         var canRecurWeekly = false
 
-        if (dayMapping != null) {
-            val diffDays = (dayMapping.calendarDay - firstSessionDate.get(Calendar.DAY_OF_WEEK) + 7) % 7
+        if (selectedDays.isNotEmpty()) {
+            val diffDays = selectedDays.minOf { day ->
+                (day.calendarDay - firstSessionDate.get(Calendar.DAY_OF_WEEK) + 7) % 7
+            }
             firstSessionDate.add(Calendar.DAY_OF_YEAR, diffDays)
 
             if (deliveryDate != null && isDateAfter(firstSessionDate, deliveryDate)) {
@@ -86,7 +91,7 @@ object CalendarIntentHelper {
             endCal.timeInMillis = startCal.timeInMillis + 60 * 60 * 1000L
         }
 
-        val rrule = if (canRecurWeekly && dayMapping != null && deliveryDate != null) {
+        val rrule = if (canRecurWeekly && selectedDays.isNotEmpty() && deliveryDate != null) {
             val untilLocal = (deliveryDate.clone() as Calendar).apply {
                 set(Calendar.HOUR_OF_DAY, 23)
                 set(Calendar.MINUTE, 59)
@@ -94,7 +99,12 @@ object CalendarIntentHelper {
                 set(Calendar.MILLISECOND, 0)
             }
             val untilUtc = formatRRuleUntilUtc(untilLocal)
-            "FREQ=WEEKLY;BYDAY=${dayMapping.rruleCode};UNTIL=$untilUtc"
+            val byDayCodes = selectedDays
+                .sortedBy { it.calendarDay }
+                .map { it.rruleCode }
+                .distinct()
+                .joinToString(",")
+            "FREQ=WEEKLY;BYDAY=$byDayCodes;UNTIL=$untilUtc"
         } else {
             null
         }
