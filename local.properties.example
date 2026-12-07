@@ -1,0 +1,4 @@
+# Copie as chaves abaixo para o seu local.properties (arquivo ignorado pelo Git)
+# ou defina-as como variaveis de ambiente no CI/CD antes de compilar para a Play Store.
+SUPABASE_URL=https://SEU_PROJETO.supabase.co/
+SUPABASE_ANON_KEY=sb_publishable_SUA_CHAVE_AQUI

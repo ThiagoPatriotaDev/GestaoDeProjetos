@@ -1,6 +1,8 @@
 package gestaodeprojetos.alunos.cloud
 
 import android.util.Log
+import gestaodeprojetos.alunos.BuildConfig
+import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Response
@@ -57,19 +59,30 @@ interface SupabaseApiService {
 object SupabaseApiClient {
     private const val LOG_TAG = "SupabaseApi"
 
-    private val loggingInterceptor = HttpLoggingInterceptor { message ->
-        Log.d(LOG_TAG, message)
-    }.apply {
-        level = HttpLoggingInterceptor.Level.BODY
-        redactHeader("apikey")
-        redactHeader("Authorization")
-    }
+    private val okHttpClient: OkHttpClient by lazy {
+        val builder = OkHttpClient.Builder()
+            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(30, TimeUnit.SECONDS)
 
-    private val okHttpClient = OkHttpClient.Builder()
-        .addInterceptor(loggingInterceptor)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
+        // Logs HTTP são estritamente desativados em builds de produção (release)
+        // e nunca expõem cabeçalhos sensíveis ou o corpo com dados do usuário.
+        if (BuildConfig.DEBUG) {
+            val loggingInterceptor = HttpLoggingInterceptor { message ->
+                Log.d(LOG_TAG, message)
+            }.apply {
+                level = HttpLoggingInterceptor.Level.BASIC
+                redactHeader("apikey")
+                redactHeader("Authorization")
+                redactHeader("x-sync-code")
+            }
+            builder.addInterceptor(loggingInterceptor)
+        }
+
+        builder.build()
+    }
 
     val service: SupabaseApiService by lazy {
         Retrofit.Builder()

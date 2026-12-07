@@ -27,21 +27,29 @@ O aplicativo adota a arquitetura recomendada pelo Android com uma única Activit
   - Status de backup visível na tela de detalhes (`✓ Sincronizado` / `Apenas local`, clicável para reenviar) e logs HTTP na tag `SupabaseApi`.
 - **Ergonomia e navegação segura:** botões inferiores (`Novo projeto`, ações do formulário e ações de detalhes) posicionados e compensados dinamicamente via `WindowInsetsCompat` para não interferir com a barra de navegação ou atalhos nativos do Android.
 
+## Segurança (Produção / Google Play Store)
+
+- **Credenciais fora do Git:** `SUPABASE_URL` e `SUPABASE_ANON_KEY` são injetadas em tempo de build via `BuildConfig` a partir de `local.properties` (ignorado pelo Git; modelo em `local.properties.example`) ou variáveis de ambiente no CI/CD.
+- **Armazenamento criptografado:** o código de sincronização é salvo criptografado em repouso via **Android Keystore (AES-256-GCM)** em `SecureStorage`, com bloqueio de extração via Auto Backup / ADB (`allowBackup="false"`, `backup_rules.xml` e `data_extraction_rules.xml`).
+- **Rede e privacidade:** `network_security_config.xml` bloqueia HTTP em texto claro e aceita apenas CAs do sistema; `OkHttpClient` exige `ConnectionSpec.MODERN_TLS`; logs HTTP e detalhes técnicos de erro ficam desativados em builds `release`; cópia do código marca o `ClipData` como dado sensível (`EXTRA_IS_SENSITIVE`).
+- **Validação anti-injeção e R8:** validação estrita por Regex de `sync_code` (80 bits de entropia em novos códigos) e `remoteId` (UUID) antes de compor filtros PostgREST, limites de tamanho nos campos (`ProjectFieldLimits`), R8 ativado em `release` com regras dedicadas em `app/src/main/keepRules/rules.keep` e script SQL de endurecimento em `supabase/security_hardening.sql`.
+
 ## Como abrir e executar
 
 1. Clone o repositório e abra a pasta `GestaoDeProjetos` no **Android Studio**.
-2. Aguarde o **Gradle Sync** baixar as dependências (Room, Retrofit, OkHttp, Gson, Material Components).
-3. Confira as credenciais do Supabase em `app/src/main/java/gestaodeprojetos/alunos/cloud/SupabaseConfig.kt` (URL do projeto e chave `publishable`/`anon`).
+2. Copie as chaves de exemplo de `local.properties.example` para o seu `local.properties` (com `SUPABASE_URL` e `SUPABASE_ANON_KEY` do seu projeto).
+3. Aguarde o **Gradle Sync** baixar as dependências (Room, Retrofit, OkHttp, Gson, Material Components).
 4. Execute o módulo `app` em um emulador ou aparelho Android.
 
 ## Estrutura principal
 
 - `gestaodeprojetos.alunos`: `MainActivity`, `ProjectNavigator`, `HomeFragment`, `FormFragment`, `DetailFragment`.
 - `gestaodeprojetos.alunos.calendar`: `CalendarIntentHelper` (mapeamento de datas, horários, observações e `RRULE` semanal com suporte a múltiplos dias para `Intent.ACTION_INSERT`).
-- `gestaodeprojetos.alunos.cloud`: `SupabaseConfig`, `SupabaseApiService`, `SupabaseModels`, `SyncCodeManager` e `SupabaseBackupRepository`.
+- `gestaodeprojetos.alunos.cloud`: `SupabaseConfig`, `SupabaseApiService`, `SupabaseModels`, `SecureStorage`, `SyncCodeManager` e `SupabaseBackupRepository`.
 - `gestaodeprojetos.alunos.db` / `model`: entidade `Project`, `ProjectDao` e `AppDatabase` (Room v3).
+- `supabase/security_hardening.sql`: script SQL de endurecimento RLS/constraints e roadmap de migração para Supabase Auth (`auth.uid()`).
 
 ## Testes e verificação
 
-- Build verificado com `./gradlew app:assembleDebug`.
-- Testes unitários verificados com `./gradlew app:testDebugUnitTest` (`CalendarIntentHelperTest` e `SupabaseMapperTest`).
+- Build verificado com `./gradlew app:assembleDebug` e `./gradlew app:assembleRelease` (com R8 habilitado).
+- Testes unitários verificados com `./gradlew app:testDebugUnitTest` (`CalendarIntentHelperTest`, `SupabaseMapperTest` e `SecurityHardeningTest`).

@@ -1,12 +1,23 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
-#
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
+# Regras R8 para o build de producao (Google Play Store)
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserva assinaturas genericas e anotacoes necessarias para Gson e Retrofit
+-keepattributes Signature, InnerClasses, EnclosingMethod
+-keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
+
+# Mantem DTOs do Supabase e modelo serializavel usados com Gson / Bundle
+-keep class gestaodeprojetos.alunos.cloud.SupabaseProjectPayload { *; }
+-keep class gestaodeprojetos.alunos.cloud.SupabaseProjectDto { *; }
+-keep class gestaodeprojetos.alunos.model.Project { *; }
+
+# Mantem a interface Retrofit e metodos suspend
+-keep,allowobfuscation,allowshrinking interface gestaodeprojetos.alunos.cloud.SupabaseApiService
+-keepclassmembers,allowshrinking interface gestaodeprojetos.alunos.cloud.SupabaseApiService {
+    <methods>;
+}
+
+# Remove logs de debug/verbose em builds de producao
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

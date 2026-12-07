@@ -1,10 +1,13 @@
 package gestaodeprojetos.alunos
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.ColorStateList
+import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
@@ -103,28 +106,37 @@ class HomeFragment : Fragment() {
         val total = todosProjetos.size
         val sincronizados = todosProjetos.count { it.isSynced }
         val statusConfig = if (SupabaseConfig.isConfigured()) {
-            "Conectado ao Supabase\nProjetos na nuvem: $sincronizados de $total"
+            "Conectado à nuvem\nProjetos sincronizados: $sincronizados de $total"
         } else {
-            "Supabase ainda não configurado.\nPreencha SUPABASE_URL e SUPABASE_ANON_KEY em SupabaseConfig.kt."
+            "Sincronização na nuvem indisponível no momento."
         }
 
         val mensagem = buildString {
             append(statusConfig)
-            append("\n\nSeu código de sincronização:\n")
+            append("\n\nSeu código privado de sincronização:\n")
             append(codigoAtual)
-            append("\n\nUse esse mesmo código em outro aparelho para restaurar seus projetos.")
+            append("\n\nGuarde esse código com segurança e não o compartilhe. Use-o em outro aparelho para restaurar seus projetos.")
         }
 
         MaterialAlertDialogBuilder(ctx)
-            .setTitle("Backup na Nuvem (Supabase)")
+            .setTitle("Backup na Nuvem")
             .setMessage(mensagem)
             .setPositiveButton("Sincronizar agora") { _, _ ->
                 executarSincronizacaoManual()
             }
             .setNeutralButton("Copiar código") { _, _ ->
                 val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Código UniFocus", codigoAtual))
-                Toast.makeText(ctx, "Código copiado: $codigoAtual", Toast.LENGTH_SHORT).show()
+                val clip = ClipData.newPlainText("Código UniFocus", codigoAtual).apply {
+                    description.extras = PersistableBundle().apply {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                        } else {
+                            putBoolean("android.content.extra.IS_SENSITIVE", true)
+                        }
+                    }
+                }
+                clipboard.setPrimaryClip(clip)
+                Toast.makeText(ctx, "Código de sincronização copiado.", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Restaurar código") { _, _ ->
                 abrirDialogoTrocarCodigo()
@@ -140,7 +152,7 @@ class HomeFragment : Fragment() {
             setPadding(paddingPx, paddingPx / 2, paddingPx, 0)
         }
         val input = EditText(ctx).apply {
-            hint = "Ex.: UF-4K8M-9P2A-7X3Q"
+            hint = "Ex.: UF-4K8M-9P2A-7X3Q-2B5N"
             setText(backupRepository.getSyncCode())
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
             setSelection(text.length)
@@ -149,14 +161,14 @@ class HomeFragment : Fragment() {
 
         MaterialAlertDialogBuilder(ctx)
             .setTitle("Restaurar projetos da nuvem")
-            .setMessage("Informe o código de sincronização usado no outro aparelho:")
+            .setMessage("Informe o código privado de sincronização usado no outro aparelho:")
             .setView(container)
             .setPositiveButton("Restaurar") { _, _ ->
                 val digitado = input.text.toString()
                 if (!SyncCodeManager.isValid(digitado)) {
                     Toast.makeText(
                         ctx,
-                        "Informe um código válido (mínimo 6 caracteres).",
+                        "Código inválido. Use o formato UF-XXXX-XXXX-XXXX.",
                         Toast.LENGTH_SHORT
                     ).show()
                 } else {
@@ -170,11 +182,11 @@ class HomeFragment : Fragment() {
 
     private fun executarSincronizacaoManual() {
         val ctx = context ?: return
-        Toast.makeText(ctx, "Sincronizando com o Supabase…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, "Sincronizando com a nuvem…", Toast.LENGTH_SHORT).show()
         viewLifecycleOwner.lifecycleScope.launch {
             val result = backupRepository.syncAll()
             val feedback = when {
-                !result.configured -> "Configure SUPABASE_URL e SUPABASE_ANON_KEY em SupabaseConfig.kt."
+                !result.configured -> "Sincronização na nuvem indisponível no momento."
                 result.errorMessage != null -> result.errorMessage
                 result.uploaded == 0 && result.restored == 0 -> "Tudo já está sincronizado com a nuvem!"
                 else -> "Backup concluído: ${result.uploaded} enviado(s) e ${result.restored} restaurado(s)."
