@@ -21,6 +21,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.switchmaterial.SwitchMaterial
 import gestaodeprojetos.alunos.calendar.CalendarIntentHelper
 import gestaodeprojetos.alunos.cloud.CloudSyncOutcome
+import gestaodeprojetos.alunos.cloud.ProjectFieldLimits
 import gestaodeprojetos.alunos.cloud.SupabaseBackupRepository
 import gestaodeprojetos.alunos.model.Project
 import kotlinx.coroutines.launch
@@ -358,15 +359,24 @@ class FormFragment : Fragment() {
 
     private fun coletarDados(view: View): Project? {
         val nome = view.findViewById<EditText>(R.id.etNomeProjeto).text.toString().trim()
+            .take(ProjectFieldLimits.MAX_NOME)
         if (nome.isEmpty()) return null
 
         val disciplina = view.findViewById<EditText>(R.id.etDisciplina).text.toString().trim()
+            .take(ProjectFieldLimits.MAX_DISCIPLINA)
         val dataInicio = view.findViewById<EditText>(R.id.etDataInicio).text.toString().trim()
+            .take(ProjectFieldLimits.MAX_DATE)
         val dataEntrega = view.findViewById<EditText>(R.id.etDataEntrega).text.toString().trim()
-        val diaEstudo = view.findViewById<EditText>(R.id.etDiaEstudo).text.toString().trim().ifEmpty { "Segunda-feira" }
+            .take(ProjectFieldLimits.MAX_DATE)
+        val diaEstudo = view.findViewById<EditText>(R.id.etDiaEstudo).text.toString().trim()
+            .ifEmpty { "Segunda-feira" }
+            .take(ProjectFieldLimits.MAX_DIA_ESTUDO)
         val horarioInicio = view.findViewById<EditText>(R.id.etHorarioInicio).text.toString().trim()
+            .take(ProjectFieldLimits.MAX_TIME)
         val horarioTermino = view.findViewById<EditText>(R.id.etHorarioTermino).text.toString().trim()
+            .take(ProjectFieldLimits.MAX_TIME)
         val observacoes = view.findViewById<EditText>(R.id.etObservacoes).text.toString().trim()
+            .take(ProjectFieldLimits.MAX_OBSERVACOES)
 
         return Project(
             nome = nome,

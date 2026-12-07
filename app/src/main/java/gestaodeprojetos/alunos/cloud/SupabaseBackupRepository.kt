@@ -2,6 +2,7 @@ package gestaodeprojetos.alunos.cloud
 
 import android.content.Context
 import android.util.Log
+import gestaodeprojetos.alunos.BuildConfig
 import gestaodeprojetos.alunos.db.AppDatabase
 import gestaodeprojetos.alunos.model.Project
 import kotlinx.coroutines.Dispatchers
@@ -61,14 +62,20 @@ class SupabaseBackupRepository(private val context: Context) {
         if (!SupabaseConfig.isConfigured()) {
             return@withContext FullSyncResult(
                 configured = false,
-                errorMessage = "Configure SUPABASE_URL e SUPABASE_ANON_KEY em SupabaseConfig.kt."
+                errorMessage = "Sincronização na nuvem indisponível no momento."
             )
         }
 
         var uploaded = 0
         var restored = 0
         val syncCode = getSyncCode()
-        val apiKey = SupabaseConfig.SUPABASE_ANON_KEY.trim()
+        if (!SyncCodeManager.isValid(syncCode)) {
+            return@withContext FullSyncResult(
+                errorMessage = "Código de sincronização inválido."
+            )
+        }
+
+        val apiKey = SupabaseConfig.SUPABASE_ANON_KEY
         val bearer = SupabaseConfig.authorizationHeaderOrNull()
 
         try {
@@ -99,8 +106,7 @@ class SupabaseBackupRepository(private val context: Context) {
             )
 
             if (!response.isSuccessful) {
-                val errBody = response.errorBody()?.string().orEmpty()
-                Log.e(TAG, "Erro ao buscar backup no Supabase (HTTP ${response.code()}): $errBody")
+                logDebugError("Erro ao buscar backup no Supabase (HTTP ${response.code()}): ${response.errorBody()?.string().orEmpty()}")
                 return@withContext FullSyncResult(
                     uploaded = uploaded,
                     restored = restored,
@@ -110,6 +116,7 @@ class SupabaseBackupRepository(private val context: Context) {
 
             val remoteProjects = response.body().orEmpty()
             for (dto in remoteProjects) {
+                if (!SyncCodeManager.isValidRemoteId(dto.id)) continue
                 val existing = projectDao.getByRemoteId(dto.id)
                 if (existing == null) {
                     projectDao.insert(dto.toLocalProject())
@@ -124,31 +131,35 @@ class SupabaseBackupRepository(private val context: Context) {
 
             FullSyncResult(uploaded = uploaded, restored = restored)
         } catch (e: IOException) {
-            Log.e(TAG, "Sem conexão durante sincronização com Supabase", e)
+            logDebugError("Sem conexão durante sincronização com Supabase", e)
             FullSyncResult(
                 uploaded = uploaded,
                 restored = restored,
                 errorMessage = "Sem conexão com a internet. Seus projetos continuam salvos localmente."
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Erro inesperado na sincronização com Supabase", e)
+            logDebugError("Erro inesperado na sincronização com Supabase", e)
             FullSyncResult(
                 uploaded = uploaded,
                 restored = restored,
-                errorMessage = e.localizedMessage ?: "Erro inesperado ao sincronizar com o Supabase."
+                errorMessage = "Não foi possível concluir a sincronização agora. Tente novamente em instantes."
             )
         }
     }
 
     private suspend fun pushProjectToCloud(project: Project): CloudSyncOutcome {
         val syncCode = getSyncCode()
-        val apiKey = SupabaseConfig.SUPABASE_ANON_KEY.trim()
+        if (!SyncCodeManager.isValid(syncCode)) {
+            return CloudSyncOutcome.Error(project, "Código de sincronização inválido.")
+        }
+
+        val apiKey = SupabaseConfig.SUPABASE_ANON_KEY
         val bearer = SupabaseConfig.authorizationHeaderOrNull()
         val payload = project.toSupabasePayload(syncCode)
 
         return try {
-            val existingRemoteId = project.remoteId
-            val response = if (!existingRemoteId.isNullOrBlank()) {
+            val existingRemoteId = project.remoteId?.trim()
+            val response = if (SyncCodeManager.isValidRemoteId(existingRemoteId)) {
                 val patchResponse = SupabaseApiClient.service.updateProject(
                     apiKey = apiKey,
                     bearerToken = bearer,
@@ -178,39 +189,51 @@ class SupabaseBackupRepository(private val context: Context) {
 
             if (response.isSuccessful) {
                 val remoteDto = response.body()?.firstOrNull()
+                val validReturnedId = remoteDto?.id?.takeIf { SyncCodeManager.isValidRemoteId(it) }
                 val syncedProject = project.copy(
-                    remoteId = remoteDto?.id ?: project.remoteId,
+                    remoteId = validReturnedId ?: project.remoteId,
                     isSynced = true
                 )
                 projectDao.update(syncedProject)
-                Log.i(TAG, "Backup sincronizado no Supabase! remoteId=${syncedProject.remoteId}")
+                if (BuildConfig.DEBUG) {
+                    Log.i(TAG, "Backup sincronizado com sucesso no Supabase.")
+                }
                 CloudSyncOutcome.Synced(syncedProject)
             } else {
-                val errBody = response.errorBody()?.string().orEmpty()
-                Log.e(TAG, "Erro HTTP ${response.code()} ao enviar para Supabase: $errBody")
+                logDebugError("Erro HTTP ${response.code()} ao enviar para Supabase: ${response.errorBody()?.string().orEmpty()}")
                 CloudSyncOutcome.Error(project, mapHttpError(response.code()))
             }
         } catch (e: IOException) {
-            Log.e(TAG, "Falha de rede ao enviar projeto ao Supabase", e)
+            logDebugError("Falha de rede ao enviar projeto ao Supabase", e)
             CloudSyncOutcome.Error(
                 project,
                 "Sem conexão com a internet. Projeto salvo localmente para sincronizar depois."
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Erro inesperado ao enviar projeto ao Supabase", e)
+            logDebugError("Erro inesperado ao enviar projeto ao Supabase", e)
             CloudSyncOutcome.Error(
                 project,
-                e.localizedMessage ?: "Erro ao enviar backup para a nuvem."
+                "Não foi possível enviar o backup para a nuvem agora. Seus dados continuam salvos localmente."
             )
+        }
+    }
+
+    private fun logDebugError(message: String, throwable: Throwable? = null) {
+        if (!BuildConfig.DEBUG) return
+        if (throwable != null) {
+            Log.e(TAG, message, throwable)
+        } else {
+            Log.e(TAG, message)
         }
     }
 
     private fun mapHttpError(code: Int): String {
         return when (code) {
-            401 -> "Chave do Supabase inválida (HTTP 401). Verifique SUPABASE_ANON_KEY."
-            403 -> "Permissão negada pelo Supabase (HTTP 403). Verifique as políticas RLS da tabela projects."
-            404 -> "Tabela 'projects' não encontrada no Supabase (HTTP 404). Execute o SQL de criação no painel."
-            else -> "Erro no Web Service Supabase (HTTP $code). Consulte o Logcat (tag SupabaseApi)."
+            401 -> "Falha na autenticação com o serviço de nuvem. Tente novamente mais tarde."
+            403 -> "Permissão negada na nuvem. Verifique seu código de sincronização."
+            404 -> "Serviço de sincronização indisponível no momento."
+            429 -> "Muitas tentativas de sincronização. Aguarde alguns instantes e tente novamente."
+            else -> "Não foi possível sincronizar com a nuvem no momento (código $code)."
         }
     }
 }

@@ -158,7 +158,7 @@ class DetailFragment : Fragment() {
                     preencherDetalhes(root, outcome.project)
                     Toast.makeText(
                         currentContext,
-                        "Configure SUPABASE_URL e SUPABASE_ANON_KEY em SupabaseConfig.kt.",
+                        "Sincronização na nuvem indisponível no momento.",
                         Toast.LENGTH_LONG
                     ).show()
                 }

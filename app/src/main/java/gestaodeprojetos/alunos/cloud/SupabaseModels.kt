@@ -3,6 +3,15 @@ package gestaodeprojetos.alunos.cloud
 import com.google.gson.annotations.SerializedName
 import gestaodeprojetos.alunos.model.Project
 
+object ProjectFieldLimits {
+    const val MAX_NOME = 120
+    const val MAX_DISCIPLINA = 120
+    const val MAX_DATE = 10
+    const val MAX_DIA_ESTUDO = 120
+    const val MAX_TIME = 5
+    const val MAX_OBSERVACOES = 2000
+}
+
 data class SupabaseProjectPayload(
     @SerializedName("sync_code")
     val syncCode: String,
@@ -53,15 +62,15 @@ data class SupabaseProjectDto(
 
 fun Project.toSupabasePayload(syncCode: String): SupabaseProjectPayload {
     return SupabaseProjectPayload(
-        syncCode = syncCode,
-        nome = nome,
-        disciplina = disciplina,
-        dataInicio = dataInicio,
-        dataEntrega = dataEntrega,
-        diaEstudo = diaEstudo,
-        horarioInicio = horarioInicio,
-        horarioTermino = horarioTermino,
-        observacoes = observacoes,
+        syncCode = SyncCodeManager.normalize(syncCode),
+        nome = nome.trim().take(ProjectFieldLimits.MAX_NOME),
+        disciplina = disciplina.trim().take(ProjectFieldLimits.MAX_DISCIPLINA),
+        dataInicio = dataInicio.trim().take(ProjectFieldLimits.MAX_DATE),
+        dataEntrega = dataEntrega.trim().take(ProjectFieldLimits.MAX_DATE),
+        diaEstudo = diaEstudo.trim().take(ProjectFieldLimits.MAX_DIA_ESTUDO),
+        horarioInicio = horarioInicio.trim().take(ProjectFieldLimits.MAX_TIME),
+        horarioTermino = horarioTermino.trim().take(ProjectFieldLimits.MAX_TIME),
+        observacoes = observacoes.trim().take(ProjectFieldLimits.MAX_OBSERVACOES),
         isCompleted = isCompleted
     )
 }
@@ -69,16 +78,16 @@ fun Project.toSupabasePayload(syncCode: String): SupabaseProjectPayload {
 fun SupabaseProjectDto.toLocalProject(existingLocalId: Long = 0L): Project {
     return Project(
         id = existingLocalId,
-        nome = nome,
-        disciplina = disciplina,
-        dataInicio = dataInicio,
-        dataEntrega = dataEntrega,
-        diaEstudo = diaEstudo,
-        horarioInicio = horarioInicio,
-        horarioTermino = horarioTermino,
-        observacoes = observacoes,
+        nome = nome.trim().take(ProjectFieldLimits.MAX_NOME),
+        disciplina = disciplina.trim().take(ProjectFieldLimits.MAX_DISCIPLINA),
+        dataInicio = dataInicio.trim().take(ProjectFieldLimits.MAX_DATE),
+        dataEntrega = dataEntrega.trim().take(ProjectFieldLimits.MAX_DATE),
+        diaEstudo = diaEstudo.trim().take(ProjectFieldLimits.MAX_DIA_ESTUDO),
+        horarioInicio = horarioInicio.trim().take(ProjectFieldLimits.MAX_TIME),
+        horarioTermino = horarioTermino.trim().take(ProjectFieldLimits.MAX_TIME),
+        observacoes = observacoes.trim().take(ProjectFieldLimits.MAX_OBSERVACOES),
         isCompleted = isCompleted,
-        remoteId = id,
+        remoteId = id.takeIf { SyncCodeManager.isValidRemoteId(it) },
         isSynced = true
     )
 }
